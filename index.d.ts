@@ -239,6 +239,7 @@ export interface RegtestActivationHeightsJs {
   nu6_2?: number
   nu6_3?: number
   nu7?: number
+  nu8?: number
 }
 /**
  * Arguments for [`build_transaction`].

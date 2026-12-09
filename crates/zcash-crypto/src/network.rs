@@ -109,10 +109,11 @@ pub const ZCASH_REGTEST: LocalNetwork = LocalNetwork {
     nu6_1: Some(BlockHeight::from_u32(2)),
     nu6_2: Some(BlockHeight::from_u32(2)),
     nu6_3: Some(BlockHeight::from_u32(2)),
-    // Not part of the canonical regtest set: a regtest node only reaches NU7 when its
-    // `nuparams` schedule it, which a caller then mirrors with
-    // `RegtestActivationHeights::nu7`.
+    // Not part of the canonical regtest set: a regtest node only reaches NU7/NU8 when its
+    // `nuparams` schedule them, which a caller then mirrors with
+    // `RegtestActivationHeights::nu7` / `RegtestActivationHeights::nu8`.
     nu7: None,
+    nu8: None,
 };
 
 /// Caller-supplied regtest activation heights, one per network upgrade.
@@ -136,6 +137,7 @@ pub struct RegtestActivationHeights {
     pub nu6_2: Option<u32>,
     pub nu6_3: Option<u32>,
     pub nu7: Option<u32>,
+    pub nu8: Option<u32>,
 }
 
 impl RegtestActivationHeights {
@@ -174,6 +176,7 @@ impl RegtestActivationHeights {
             nu6_2: pick("nu6_2", self.nu6_2, base.nu6_2)?,
             nu6_3: pick("nu6_3", self.nu6_3, base.nu6_3)?,
             nu7: pick("nu7", self.nu7, base.nu7)?,
+            nu8: pick("nu8", self.nu8, base.nu8)?,
         };
 
         let schedule = [
@@ -188,6 +191,7 @@ impl RegtestActivationHeights {
             ("nu6_2", local.nu6_2),
             ("nu6_3", local.nu6_3),
             ("nu7", local.nu7),
+            ("nu8", local.nu8),
         ];
         for pair in schedule.windows(2) {
             let ((prev_name, prev), (name, cur)) = (pair[0], pair[1]);
@@ -513,10 +517,34 @@ mod tests {
     fn test_regtest_heights_accept_equal_heights() {
         let heights = RegtestActivationHeights {
             nu7: Some(2),
+            nu8: Some(2),
             ..Default::default()
         };
         let local = heights.to_local_network().unwrap();
+        assert_eq!(local.nu8, Some(BlockHeight::from_u32(2)));
         assert_eq!(local.nu7, Some(BlockHeight::from_u32(2)));
         assert_eq!(local.nu6_3, Some(BlockHeight::from_u32(2)));
+    }
+
+    #[test]
+    fn test_regtest_heights_reject_nu8_without_nu7_or_before_nu7() {
+        let unscheduled_prev = RegtestActivationHeights {
+            nu8: Some(300),
+            ..Default::default()
+        };
+        let err = unscheduled_prev.to_local_network().unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("nu8 is scheduled but nu7 is not"));
+
+        let inverted = RegtestActivationHeights {
+            nu7: Some(300),
+            nu8: Some(200),
+            ..Default::default()
+        };
+        let err = inverted.to_local_network().unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("nu8 (200) activates before nu7 (300)"));
     }
 }

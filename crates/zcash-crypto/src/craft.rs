@@ -168,7 +168,8 @@ fn next_upgrade(nu: NetworkUpgrade) -> Option<NetworkUpgrade> {
         NetworkUpgrade::Nu6_1 => Some(NetworkUpgrade::Nu6_2),
         NetworkUpgrade::Nu6_2 => Some(NetworkUpgrade::Nu6_3),
         NetworkUpgrade::Nu6_3 => Some(NetworkUpgrade::Nu7),
-        NetworkUpgrade::Nu7 => None,
+        NetworkUpgrade::Nu7 => Some(NetworkUpgrade::Nu8),
+        NetworkUpgrade::Nu8 => None,
     }
 }
 
@@ -1851,6 +1852,15 @@ pub fn build_ironwood_transaction(inputs: IronwoodBuildInputs) -> Result<BuildOu
 
     // ── 1. Builder + Ironwood spends + transparent inputs + non-change outputs ──
     let mut builder = Builder::new(network, target, build_config);
+
+    // `Builder::new` derives the transaction version from the consensus branch at
+    // `target`. Pin V6 explicitly so that when NU8 (or a later upgrade) suggests V7
+    // upstream, Ironwood PCZT builds keep emitting V6 / PCZT v2 — which remains
+    // consensus-valid in NU8 and matches `SignPcztTransactionTask`, `txid_from_tx_bytes`,
+    // and `app-zcash` — instead of silently switching to V7.
+    builder
+        .propose_version::<Zip317FeeError>(TxVersion::V6)
+        .map_err(|e| Error::Craft(format!("propose_version(V6): {e:?}")))?;
 
     let mut total_in: u64 = 0;
     if !spends.is_empty() {
@@ -5920,7 +5930,7 @@ mod tests {
     }
 
     #[test]
-    fn next_upgrade_walks_the_sequence_and_ends_at_nu7() {
+    fn next_upgrade_walks_the_sequence_and_ends_at_nu8() {
         let mut seen = vec![NetworkUpgrade::Overwinter];
         while let Some(next) = next_upgrade(*seen.last().unwrap()) {
             seen.push(next);
@@ -5939,6 +5949,7 @@ mod tests {
                 NetworkUpgrade::Nu6_2,
                 NetworkUpgrade::Nu6_3,
                 NetworkUpgrade::Nu7,
+                NetworkUpgrade::Nu8,
             ]
         );
     }
@@ -5948,6 +5959,16 @@ mod tests {
         Network::TestNetwork
             .activation_height(NetworkUpgrade::Nu7)
             .expect("the pinned zcash_protocol defines the testnet NU7 activation height")
+    }
+
+    /// The testnet NU8 activation height, stated literally so a pin carrying
+    /// another height (or none) fails here rather than at the network.
+    const TESTNET_NU8_ACTIVATION_HEIGHT: u32 = 4_726_000;
+
+    fn testnet_nu8_activation_height() -> BlockHeight {
+        Network::TestNetwork
+            .activation_height(NetworkUpgrade::Nu8)
+            .expect("the pinned zcash_protocol defines the testnet NU8 activation height")
     }
 
     #[test]
@@ -6046,8 +6067,86 @@ mod tests {
     #[test]
     fn next_activation_height_is_none_past_the_last_known_upgrade() {
         let network = AnyZcashNetwork::Named(Network::TestNetwork);
-        let past = testnet_nu7_activation_height() + 1;
+        let past = testnet_nu8_activation_height() + 1;
         assert_eq!(next_activation_height(&network, past), None);
+    }
+
+    #[test]
+    fn testnet_branch_id_switches_to_nu8_at_its_activation_height() {
+        let at = |h: u32| BranchId::for_height(&Network::TestNetwork, BlockHeight::from_u32(h));
+        assert_eq!(at(TESTNET_NU8_ACTIVATION_HEIGHT - 1), BranchId::Nu7);
+        assert_eq!(at(TESTNET_NU8_ACTIVATION_HEIGHT), BranchId::Nu8);
+        assert_eq!(u32::from(BranchId::Nu8), 0x42e1_3092);
+    }
+
+    #[test]
+    fn next_activation_height_after_nu7_is_nu8_on_testnet_and_none_on_mainnet() {
+        let testnet = AnyZcashNetwork::Named(Network::TestNetwork);
+        assert_eq!(
+            next_activation_height(&testnet, testnet_nu7_activation_height() + 1),
+            Some(BlockHeight::from_u32(TESTNET_NU8_ACTIVATION_HEIGHT))
+        );
+
+        let mainnet = AnyZcashNetwork::Named(Network::MainNetwork);
+        assert_eq!(
+            next_activation_height(&mainnet, BlockHeight::from_u32(MAINNET_NU7_ACTIVATION_HEIGHT)),
+            None
+        );
+    }
+
+    #[test]
+    fn cap_refuses_a_testnet_target_too_close_to_nu8() {
+        let network = AnyZcashNetwork::Named(Network::TestNetwork);
+        let target = testnet_nu8_activation_height() - 3;
+        let err = cap_expiry_below_next_activation(&network, target, target + 120).unwrap_err();
+        assert!(
+            matches!(err, Error::ExpiryTooCloseToActivation { .. }),
+            "a send three blocks before NU8 cannot keep the minimum validity: {err:?}"
+        );
+    }
+
+    #[test]
+    fn orchard_path_builds_a_testnet_target_on_both_sides_of_nu8() {
+        let testnet = || AnyZcashNetwork::Named(Network::TestNetwork);
+        let before = build_transaction(transparent_only_inputs(
+            testnet(),
+            TESTNET_NU8_ACTIVATION_HEIGHT - 20,
+        ))
+        .unwrap();
+        assert_eq!(branch_id_of(&before.pczt_bytes), u32::from(BranchId::Nu7));
+        assert_eq!(
+            expiry_of(&before.pczt_bytes),
+            TESTNET_NU8_ACTIVATION_HEIGHT - 1
+        );
+
+        let past = build_transaction(transparent_only_inputs(
+            testnet(),
+            TESTNET_NU8_ACTIVATION_HEIGHT,
+        ))
+        .unwrap();
+        assert_eq!(branch_id_of(&past.pczt_bytes), 0x42e1_3092);
+        assert_eq!(
+            expiry_of(&past.pczt_bytes),
+            TESTNET_NU8_ACTIVATION_HEIGHT + 120
+        );
+    }
+
+    #[test]
+    fn ironwood_path_builds_v6_pczt_under_nu8() {
+        let mut inputs = make_single_ironwood_spend_inputs(
+            Network::TestNetwork,
+            IronwoodDestination::Ironwood(make_fvk().address_at(0u32, Scope::External)),
+            10_000,
+        );
+        inputs.target_height = TESTNET_NU8_ACTIVATION_HEIGHT;
+        let out = build_ironwood_transaction(inputs).unwrap();
+        let parsed = crate::parse::parse_pczt(&out.pczt_bytes).expect("parse");
+        assert_eq!(parsed.global.tx_version, 6);
+        assert_eq!(parsed.global.consensus_branch_id, 0x42e1_3092);
+        assert_eq!(
+            parsed.global.expiry_height,
+            TESTNET_NU8_ACTIVATION_HEIGHT + 120
+        );
     }
 
     #[test]
@@ -6067,7 +6166,7 @@ mod tests {
     #[test]
     fn cap_leaves_expiry_unchanged_without_a_later_activation() {
         let network = AnyZcashNetwork::Named(Network::TestNetwork);
-        let target = testnet_nu7_activation_height() + 1;
+        let target = testnet_nu8_activation_height() + 1;
         let expiry = target + 40;
         assert_eq!(
             cap_expiry_below_next_activation(&network, target, expiry).unwrap(),

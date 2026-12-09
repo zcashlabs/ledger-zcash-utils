@@ -1206,6 +1206,85 @@ mod tests {
         assert!(tx.transparent_bundle().is_some());
     }
 
+    // ── Past NU8 activation ────────────────────────────────────────────────────
+
+    /// Regtest with every upgrade through NU8 active from height 2.
+    fn nu8_network() -> AnyZcashNetwork {
+        AnyZcashNetwork::Local(LocalNetwork {
+            nu7: Some(zcash_protocol::consensus::BlockHeight::from_u32(2)),
+            nu8: Some(zcash_protocol::consensus::BlockHeight::from_u32(2)),
+            ..ZCASH_REGTEST
+        })
+    }
+
+    #[test]
+    fn nu8_branch_id_is_expected_value() {
+        assert_eq!(u32::from(BranchId::Nu8), 0x42e1_3092);
+    }
+
+    #[test]
+    fn v5_transaction_built_past_nu8_signs_and_serializes_under_nu8() {
+        let t_recv = zcash_transparent::address::TransparentAddress::PublicKeyHash([0x11u8; 20]);
+        let (pczt_bytes, _t_sk) = build_mixed_pczt_on(
+            nu8_network(),
+            3,
+            2,
+            Destination::Transparent(t_recv),
+            20_000,
+        );
+        assert_eq!(pczt_branch_id(&pczt_bytes), u32::from(BranchId::Nu8));
+
+        let orchard_signatures = sign_pczt_orchard_actions(&pczt_bytes, &make_ask())
+            .expect("signing the Orchard spend must succeed past NU8");
+        let seed = Mnemonic::parse(TEST_MNEMONIC).unwrap().to_seed("");
+        let transparent_signatures =
+            sign_pczt_transparent_inputs(&pczt_bytes, &seed, ZcashNetwork::Mainnet)
+                .expect("signing the transparent input must succeed past NU8");
+
+        let out = finalize_transaction(FinalizeInputs {
+            pczt_bytes,
+            orchard_signatures,
+            ironwood_signatures: vec![],
+            transparent_signatures,
+        })
+        .expect("a V5 transaction built past NU8 must finalize");
+
+        let tx = zcash_primitives::transaction::Transaction::read(&out.tx_bytes[..], BranchId::Nu8)
+            .expect("the finalized bytes must read back under NU8");
+        assert_eq!(tx.consensus_branch_id(), BranchId::Nu8);
+        assert_eq!(*tx.txid().as_ref(), out.txid);
+        assert!(tx.orchard_bundle().is_some());
+        assert!(tx.transparent_bundle().is_some());
+    }
+
+    #[test]
+    fn v6_transaction_built_past_nu8_signs_and_serializes_under_nu8() {
+        let (pczt_bytes, _t_sk) = build_mixed_ironwood_pczt_on(nu8_network(), 3, 2);
+        assert_eq!(pczt_branch_id(&pczt_bytes), u32::from(BranchId::Nu8));
+
+        let ironwood_signatures = sign_pczt_ironwood_actions(&pczt_bytes, &make_ask())
+            .expect("signing the Ironwood spend must succeed past NU8");
+        let seed = Mnemonic::parse(TEST_MNEMONIC).unwrap().to_seed("");
+        let transparent_signatures =
+            sign_pczt_transparent_inputs(&pczt_bytes, &seed, ZcashNetwork::Mainnet)
+                .expect("signing the transparent input must succeed past NU8");
+
+        let out = finalize_transaction(FinalizeInputs {
+            pczt_bytes,
+            orchard_signatures: vec![],
+            ironwood_signatures,
+            transparent_signatures,
+        })
+        .expect("a V6 transaction built past NU8 must finalize");
+
+        let tx = zcash_primitives::transaction::Transaction::read(&out.tx_bytes[..], BranchId::Nu8)
+            .expect("the finalized bytes must read back under NU8");
+        assert_eq!(tx.consensus_branch_id(), BranchId::Nu8);
+        assert_eq!(*tx.txid().as_ref(), out.txid);
+        assert!(tx.ironwood_bundle().is_some());
+        assert!(tx.transparent_bundle().is_some());
+    }
+
     // ── sign_pczt_transparent_inputs ───────────────────────────────────────────
 
     #[test]

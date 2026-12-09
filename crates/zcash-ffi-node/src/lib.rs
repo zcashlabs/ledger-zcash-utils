@@ -352,6 +352,7 @@ pub struct RegtestActivationHeightsJs {
     #[napi(js_name = "nu6_3")]
     pub nu6_3: Option<u32>,
     pub nu7: Option<u32>,
+    pub nu8: Option<u32>,
 }
 
 impl From<RegtestActivationHeightsJs> for zcash_crypto::network::RegtestActivationHeights {
@@ -368,6 +369,7 @@ impl From<RegtestActivationHeightsJs> for zcash_crypto::network::RegtestActivati
             nu6_2: h.nu6_2,
             nu6_3: h.nu6_3,
             nu7: h.nu7,
+            nu8: h.nu8,
         }
     }
 }

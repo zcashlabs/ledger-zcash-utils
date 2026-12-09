@@ -129,3 +129,22 @@ codegen-units = 1
 [profile.mobile]
 inherits = "release"
 lto = false
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Temporary NU8 backport patch (BranchId::Nu8 = 0x42e13092, testnet 4,726,000,
+# mainnet TBD). Replace this section with published upstream NU8 crates (or a
+# public git rev) once `zcash_protocol` / `zcash_primitives` / `pczt` NU8
+# pre-releases (including ZIP 248 v7 `Transaction::read`) are published.
+# ──────────────────────────────────────────────────────────────────────────────
+[patch.crates-io]
+equihash = { path = "../ledger-librustzcash-nu8/components/equihash" }
+f4jumble = { path = "../ledger-librustzcash-nu8/components/f4jumble" }
+pczt = { path = "../ledger-librustzcash-nu8/pczt" }
+zcash_address = { path = "../ledger-librustzcash-nu8/components/zcash_address" }
+zcash_client_backend = { path = "../ledger-librustzcash-nu8/zcash_client_backend" }
+zcash_encoding = { path = "../ledger-librustzcash-nu8/components/zcash_encoding" }
+zcash_keys = { path = "../ledger-librustzcash-nu8/zcash_keys" }
+zcash_primitives = { path = "../ledger-librustzcash-nu8/zcash_primitives" }
+zcash_protocol = { path = "../ledger-librustzcash-nu8/components/zcash_protocol" }
+zcash_transparent = { path = "../ledger-librustzcash-nu8/zcash_transparent" }
+zip321 = { path = "../ledger-librustzcash-nu8/components/zip321" }
