@@ -133,13 +133,13 @@ console.log(result.pcztHex);
 
 #### Regtest nodes with their own activation schedule
 
-`network: "regtest"` assumes the canonical regtest schedule: Overwinter through Canopy at height 1, NU5 through NU6.3 at height 2, NU7 unscheduled. A local node started with other `activation_heights` must pass them as `regtestActivationHeights`, so the builder picks the branch id that node enforces and caps the expiry before the upgrade it has scheduled. Each height given replaces the canonical value and each omitted one keeps it. The schedule is refused if a height is 0, if an upgrade activates before its predecessor, or if any other network is named.
+`network: "regtest"` assumes the canonical regtest schedule: Overwinter through Canopy at height 1, NU5 through NU6.3 at height 2, NU7 and NU8 unscheduled. A local node started with other `activation_heights` must pass them as `regtestActivationHeights`, so the builder picks the branch id that node enforces and caps the expiry before the upgrade it has scheduled. Each height given replaces the canonical value and each omitted one keeps it. The schedule is refused if a height is 0, if an upgrade activates before its predecessor, or if any other network is named.
 
 ```typescript
 const result = await buildTransaction({
   // ...same fields as above, with a regtest node behind grpcUrl
   network: "regtest",
-  regtestActivationHeights: { nu7: 150 },
+  regtestActivationHeights: { nu7: 150, nu8: 200 },
 });
 ```
 

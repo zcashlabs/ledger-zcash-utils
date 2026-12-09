@@ -132,19 +132,20 @@ lto = false
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Temporary NU8 backport patch (BranchId::Nu8 = 0x42e13092, testnet 4,726,000,
-# mainnet TBD). Replace this section with published upstream NU8 crates (or a
-# public git rev) once `zcash_protocol` / `zcash_primitives` / `pczt` NU8
-# pre-releases (including ZIP 248 v7 `Transaction::read`) are published.
+# mainnet TBD), pinned to an immutable `zcashlabs/librustzcash` revision.
+# Replace this section with published upstream NU8 crates once
+# `zcash_protocol` / `zcash_primitives` / `pczt` NU8 releases (including
+# ZIP 248 v7 `Transaction::read`) are published.
 # ──────────────────────────────────────────────────────────────────────────────
 [patch.crates-io]
-equihash = { path = "../ledger-librustzcash-nu8/components/equihash" }
-f4jumble = { path = "../ledger-librustzcash-nu8/components/f4jumble" }
-pczt = { path = "../ledger-librustzcash-nu8/pczt" }
-zcash_address = { path = "../ledger-librustzcash-nu8/components/zcash_address" }
-zcash_client_backend = { path = "../ledger-librustzcash-nu8/zcash_client_backend" }
-zcash_encoding = { path = "../ledger-librustzcash-nu8/components/zcash_encoding" }
-zcash_keys = { path = "../ledger-librustzcash-nu8/zcash_keys" }
-zcash_primitives = { path = "../ledger-librustzcash-nu8/zcash_primitives" }
-zcash_protocol = { path = "../ledger-librustzcash-nu8/components/zcash_protocol" }
-zcash_transparent = { path = "../ledger-librustzcash-nu8/zcash_transparent" }
-zip321 = { path = "../ledger-librustzcash-nu8/components/zip321" }
+equihash = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+f4jumble = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+pczt = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_address = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_client_backend = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_encoding = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_keys = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_primitives = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_protocol = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zcash_transparent = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+zip321 = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }

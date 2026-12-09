@@ -1854,10 +1854,11 @@ pub fn build_ironwood_transaction(inputs: IronwoodBuildInputs) -> Result<BuildOu
     let mut builder = Builder::new(network, target, build_config);
 
     // `Builder::new` derives the transaction version from the consensus branch at
-    // `target`. Pin V6 explicitly so that when NU8 (or a later upgrade) suggests V7
-    // upstream, Ironwood PCZT builds keep emitting V6 / PCZT v2 — which remains
-    // consensus-valid in NU8 and matches `SignPcztTransactionTask`, `txid_from_tx_bytes`,
-    // and `app-zcash` — instead of silently switching to V7.
+    // `target`. Pin V6 explicitly as a defensive guard against any future upstream
+    // `zcash_primitives` release defaulting NU8 (or a later upgrade) to V7: Ironwood
+    // PCZT builds must keep emitting V6 / PCZT v2 — which remains consensus-valid in
+    // NU8 and matches `SignPcztTransactionTask`, `txid_from_tx_bytes`, and `app-zcash`
+    // — instead of silently switching to V7 on a dependency bump.
     builder
         .propose_version::<Zip317FeeError>(TxVersion::V6)
         .map_err(|e| Error::Craft(format!("propose_version(V6): {e:?}")))?;

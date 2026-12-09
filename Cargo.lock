@@ -859,6 +859,7 @@ checksum = "34aa73646ffb006b8f5147f3dc182bd4bcb190227ce861fc4a4844bf8e3cb2c0"
 [[package]]
 name = "equihash"
 version = "0.3.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -883,6 +884,7 @@ dependencies = [
 [[package]]
 name = "f4jumble"
 version = "0.1.2"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "blake2b_simd",
 ]
@@ -1932,6 +1934,7 @@ dependencies = [
 [[package]]
 name = "pczt"
 version = "0.10.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "blake2b_simd",
  "bls12_381",
@@ -3516,6 +3519,7 @@ dependencies = [
 [[package]]
 name = "zcash_address"
 version = "0.14.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "bech32",
  "bs58",
@@ -3528,6 +3532,7 @@ dependencies = [
 [[package]]
 name = "zcash_client_backend"
 version = "0.25.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "base64",
  "bech32",
@@ -3573,6 +3578,7 @@ dependencies = [
 [[package]]
 name = "zcash_encoding"
 version = "0.5.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "corez",
  "hex",
@@ -3582,6 +3588,7 @@ dependencies = [
 [[package]]
 name = "zcash_keys"
 version = "0.17.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "bech32",
  "bip32",
@@ -3622,6 +3629,7 @@ dependencies = [
 [[package]]
 name = "zcash_primitives"
 version = "0.31.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -3649,6 +3657,7 @@ dependencies = [
 [[package]]
 name = "zcash_protocol"
 version = "0.11.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "corez",
  "document-features",
@@ -3686,6 +3695,7 @@ dependencies = [
 [[package]]
 name = "zcash_transparent"
 version = "0.11.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "bip32",
  "bs58",
@@ -3762,6 +3772,7 @@ dependencies = [
 [[package]]
 name = "zip321"
 version = "0.10.0"
+source = "git+https://github.com/zcashlabs/librustzcash.git?rev=8792341489834a49c693ea8aa3593c284db88342#8792341489834a49c693ea8aa3593c284db88342"
 dependencies = [
  "base64",
  "nom",
