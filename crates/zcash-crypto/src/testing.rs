@@ -23,6 +23,7 @@ use rand::rngs::SysRng;
 use rand_core::UnwrapErr;
 use secp256k1::Message;
 use zcash_protocol::consensus::{Network as ZcashConsensusNetwork, NetworkConstants};
+use zcash_protocol::value::Zatoshis;
 use zip32::AccountId;
 
 use crate::error::Error;
@@ -223,7 +224,7 @@ pub fn sign_pczt_ironwood_actions(
 /// form `pczt::transparent::Input`, which has no `bip32_derivation` getter —
 /// see the caller for how this is reached).
 fn transparent_input_bip32_path(
-    input: &zcash_transparent::pczt::Input,
+    input: &zcash_transparent::pczt::Input<Zatoshis>,
 ) -> Result<DerivationPath, Error> {
     let derivations = input.bip32_derivation();
     match derivations.len() {
@@ -1108,7 +1109,7 @@ mod tests {
             "V6 tx must also carry the transparent bundle"
         );
         assert!(
-            !tx.transparent_bundle().unwrap().vin[0].script_sig().0 .0.is_empty(),
+            !tx.transparent_bundle().unwrap().vin()[0].script_sig().0 .0.is_empty(),
             "the transparent input's script_sig must be populated after finalize"
         );
     }

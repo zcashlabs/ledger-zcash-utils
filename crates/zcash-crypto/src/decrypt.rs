@@ -540,16 +540,18 @@ pub fn full_decrypt_tx_with_ufvk(
         .transparent_bundle()
         .map(|b| {
             (
-                b.vout.iter().map(|o| o.value().into_u64() as i64).sum(),
-                !b.vin.is_empty(),
+                b.output_values().map(|v| v.into_u64() as i64).sum(),
+                b.has_inputs(),
             )
         })
         .unwrap_or((0, false));
 
     // Use TransactionData::fee_paid for an accurate protocol-level fee calculation.
-    // For fully-shielded transactions this gives the exact fee. For transactions
-    // with transparent inputs we don't have prevout values from compact blocks,
-    // so get_prevout returns None and fee_paid returns Ok(None) → we fall back to 0.
+    // For fully-shielded transactions and ZIP 248 v7 transactions (which carry an
+    // explicit fee delta in bundle type 5) this gives the exact fee. For pre-v7
+    // transactions with transparent inputs we don't have prevout values from
+    // compact blocks, so get_prevout returns None and fee_paid returns Ok(None) →
+    // we fall back to 0.
     let fee_zatoshis = tx
         .into_data()
         .fee_paid(|_outpoint| -> Result<Option<Zatoshis>, BalanceError> { Ok(None) })
@@ -1501,5 +1503,301 @@ mod tests {
         assert!(tx.orchard_outputs.is_empty());
         assert_eq!(tx.ironwood_outputs.len(), 1);
         assert_eq!(tx.ironwood_outputs[0].pool, ShieldedPool::Ironwood);
+    }
+
+    // ── ZIP 248 v7 (NU8) transaction read, decryption, fee, and payee recovery ──
+
+    struct V7Fixture {
+        tx_hex: String,
+        expected_fee: u64,
+        recipient_ufvk: String,
+        sender_ufvk: String,
+        recipient_orchard_bytes: [u8; 43],
+    }
+
+    /// NU8 Testnet activation height (`TEST_NETWORK` in `zcash_protocol`).
+    const TESTNET_NU8_HEIGHT: u32 = 4_726_000;
+    const V7_ORCHARD_AMOUNT: u64 = 15_000;
+    const V7_IRONWOOD_AMOUNT: u64 = 60_000;
+
+    /// Builds a real, proved, signed, and serialized ZIP 248 v7 transaction on
+    /// `Network::TestNetwork` at height `4_726_000` (NU8 activation) containing:
+    /// - 1 transparent P2PKH input
+    /// - 1 Orchard change output (memo `"v7-orchard"`)
+    /// - 1 Ironwood output (memo `"v7-ironwood"`) encrypted with the sender's OVK
+    /// - explicit v7 fee (ZIP 248 bundle type 5)
+    ///
+    /// Cached in a `OnceLock` so all v7 decrypt / fee / payee tests share one
+    /// Halo 2 proof generation.
+    fn v7_nu8_fixture() -> &'static V7Fixture {
+        use std::sync::OnceLock;
+        static FIXTURE: OnceLock<V7Fixture> = OnceLock::new();
+        FIXTURE.get_or_init(|| {
+            use pczt::{
+                roles::{
+                    creator::Creator, io_finalizer::IoFinalizer, prover::Prover, signer::Signer,
+                    spend_finalizer::SpendFinalizer, tx_extractor::TransactionExtractor,
+                },
+                Pczt,
+            };
+            use rand::rngs::SysRng;
+            use rand_core::UnwrapErr;
+            use zcash_primitives::transaction::{
+                builder::{BuildConfig, Builder, BundlePadding},
+                fees::zip317::{FeeError as Zip317FeeError, FeeRule},
+                TxVersion,
+            };
+            use zcash_transparent::{
+                address::{Script, TransparentAddress},
+                bundle::{OutPoint, TxOut},
+            };
+
+            let sender_keys = crate::keys::derive_keys(
+                "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+                0,
+                crate::keys::ZcashNetwork::Testnet,
+                None,
+            )
+            .expect("derive sender keys");
+            let recipient_mnemonic =
+                "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
+            let recipient_keys = crate::keys::derive_keys(
+                recipient_mnemonic,
+                0,
+                crate::keys::ZcashNetwork::Testnet,
+                None,
+            )
+            .expect("derive recipient keys");
+            let recipient_sk = crate::testing::derive_orchard_spending_key(
+                recipient_mnemonic,
+                crate::keys::ZcashNetwork::Testnet,
+                0,
+            )
+            .expect("derive recipient orchard sk");
+            let recipient_ask = orchard::keys::SpendAuthorizingKey::from(&recipient_sk);
+
+            let parse_ufvk = |s: &str| {
+                let (_, _, ufvk) = Ufvk::decode(s).expect("decode ufvk");
+                UnifiedFullViewingKey::parse(&ufvk).expect("parse ufvk")
+            };
+            let sender_ufvk = parse_ufvk(&sender_keys.ufvk);
+            let recipient_ufvk = parse_ufvk(&recipient_keys.ufvk);
+            let sender_ovk = sender_ufvk
+                .orchard()
+                .expect("sender orchard fvk")
+                .to_ovk(Scope::External);
+            let recipient_fvk = recipient_ufvk.orchard().expect("recipient orchard fvk");
+            let recipient_internal = recipient_fvk.address_at(0u32, Scope::Internal);
+            let recipient_external = recipient_fvk.address_at(1u32, Scope::External);
+
+            let t_sk = secp256k1::SecretKey::from_secret_bytes([0x42u8; 32]).expect("t_sk");
+            let t_pk = secp256k1::PublicKey::from_secret_key(&t_sk);
+            let t_script = Script::from(TransparentAddress::from_pubkey(&t_pk).script());
+
+            // 1 transparent input (1) + 2 Orchard actions (2) + 2 Ironwood actions (2)
+            // = 5 logical actions. Compute the exact standard ZIP 317 fee via a
+            // trial builder pass or known layout; using FeeRule::non_standard
+            // with 5_000 zat/action guarantees deterministic balance regardless
+            // of future fee-schedule changes.
+            let fee_rule = FeeRule::non_standard(
+                Zatoshis::const_from_u64(5_000),
+                2,
+                150,
+                34,
+            )
+            .expect("valid non-standard fee rule");
+            let expected_fee: u64 = 5 * 5_000; // 25_000 zat
+            let total_in = V7_ORCHARD_AMOUNT + V7_IRONWOOD_AMOUNT + expected_fee;
+
+            let mut builder = Builder::new(
+                Network::TestNetwork,
+                BlockHeight::from_u32(TESTNET_NU8_HEIGHT),
+                BuildConfig::Standard {
+                    sapling_anchor: None,
+                    orchard_anchor: Some(orchard::Anchor::empty_tree()),
+                    ironwood_anchor: Some(orchard::Anchor::empty_tree()),
+                    orchard_padding: BundlePadding::DEFAULT,
+                    ironwood_padding: BundlePadding::DEFAULT,
+                },
+            );
+            builder
+                .propose_version::<Zip317FeeError>(TxVersion::V7)
+                .expect("ZIP 248 V7 must be supported at NU8 testnet activation height");
+
+            builder
+                .add_transparent_p2pkh_input(
+                    t_pk,
+                    OutPoint::new([0x11u8; 32], 0),
+                    TxOut::new(Zatoshis::from_u64(total_in).unwrap(), t_script),
+                )
+                .expect("add transparent input");
+
+            let orchard_memo =
+                MemoBytes::from_bytes(b"v7-orchard").expect("orchard memo");
+            builder
+                .add_orchard_change_output::<Zip317FeeError>(
+                    recipient_fvk.clone(),
+                    None,
+                    recipient_internal,
+                    Zatoshis::from_u64(V7_ORCHARD_AMOUNT).unwrap(),
+                    orchard_memo,
+                )
+                .expect("add orchard output");
+
+            let ironwood_memo =
+                MemoBytes::from_bytes(b"v7-ironwood").expect("ironwood memo");
+            builder
+                .add_ironwood_output::<Zip317FeeError>(
+                    Some(sender_ovk),
+                    recipient_external,
+                    Zatoshis::from_u64(V7_IRONWOOD_AMOUNT).unwrap(),
+                    ironwood_memo,
+                )
+                .expect("add ironwood output");
+
+            let pczt_result = builder
+                .build_for_pczt(UnwrapErr(SysRng), &fee_rule)
+                .expect("build_for_pczt V7");
+            let pczt: Pczt =
+                Creator::build_from_parts(pczt_result.pczt_parts).expect("Creator");
+            let pczt = IoFinalizer::new(pczt)
+                .finalize_io(UnwrapErr(SysRng))
+                .expect("IoFinalizer");
+            let pk = crate::craft::ironwood_proving_key();
+            let pczt = Prover::new(pczt)
+                .create_orchard_proof(UnwrapErr(SysRng), pk)
+                .expect("prove orchard")
+                .create_ironwood_proof(UnwrapErr(SysRng), pk)
+                .expect("prove ironwood")
+                .finish();
+
+            let unsigned_orchard: Vec<usize> = pczt
+                .orchard()
+                .actions()
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| a.spend().spend_auth_sig().is_none())
+                .map(|(i, _)| i)
+                .collect();
+
+            let mut signer = Signer::new(pczt).expect("Signer::new");
+            signer
+                .sign_transparent(0, &t_sk)
+                .expect("sign_transparent");
+            for idx in unsigned_orchard {
+                signer
+                    .sign_orchard(UnwrapErr(SysRng), idx, &recipient_ask)
+                    .expect("sign_orchard");
+            }
+            let pczt = signer.finish();
+            let pczt = SpendFinalizer::new(pczt)
+                .finalize_spends()
+                .expect("SpendFinalizer");
+
+            let tx = TransactionExtractor::new(pczt)
+                .with_orchard(crate::finalize::post_nu6_3_verifying_key())
+                .extract(UnwrapErr(SysRng))
+                .expect("TransactionExtractor");
+            assert_eq!(tx.version(), TxVersion::V7);
+            assert_eq!(tx.consensus_branch_id(), BranchId::Nu8);
+
+            let mut tx_bytes = Vec::new();
+            tx.write(&mut tx_bytes).expect("serialize V7 tx");
+
+            V7Fixture {
+                tx_hex: hex::encode(tx_bytes),
+                expected_fee,
+                recipient_ufvk: recipient_keys.ufvk,
+                sender_ufvk: sender_keys.ufvk,
+                recipient_orchard_bytes: recipient_external.to_raw_address_bytes(),
+            }
+        })
+    }
+
+    #[test]
+    fn full_decrypt_tx_parses_zip248_v7_orchard_and_ironwood() {
+        let fx = v7_nu8_fixture();
+        let decrypted = full_decrypt_tx(
+            &fx.tx_hex,
+            &fx.recipient_ufvk,
+            TESTNET_NU8_HEIGHT,
+            Network::TestNetwork,
+        )
+        .expect("full_decrypt_tx must parse and decrypt a ZIP 248 v7 transaction");
+
+        assert!(decrypted.sapling_outputs.is_empty());
+        assert!(decrypted.has_transparent_inputs);
+        assert_eq!(decrypted.transparent_out_zatoshis, 0);
+        // ZIP 248 v7 carries an explicit fee (bundle type 5), so even with
+        // transparent inputs and no prevouts, full_decrypt_tx recovers the exact fee.
+        assert_eq!(decrypted.fee_zatoshis, fx.expected_fee as i64);
+
+        assert_eq!(decrypted.orchard_outputs.len(), 1);
+        let orchard_note = &decrypted.orchard_outputs[0];
+        assert_eq!(orchard_note.amount, V7_ORCHARD_AMOUNT);
+        assert_eq!(orchard_note.memo, "v7-orchard");
+        assert_eq!(orchard_note.pool, ShieldedPool::Orchard);
+        assert_eq!(orchard_note.transfer_type, "internal");
+        assert!(orchard_note.nullifier.is_some());
+        assert!(orchard_note.rho.is_some());
+        assert!(orchard_note.rseed.is_some());
+        assert!(orchard_note.cmx.is_some());
+        assert!(orchard_note.recipient.is_some());
+        assert!(orchard_note.action_index.is_some());
+
+        assert_eq!(decrypted.ironwood_outputs.len(), 1);
+        let ironwood_note = &decrypted.ironwood_outputs[0];
+        assert_eq!(ironwood_note.amount, V7_IRONWOOD_AMOUNT);
+        assert_eq!(ironwood_note.memo, "v7-ironwood");
+        assert_eq!(ironwood_note.pool, ShieldedPool::Ironwood);
+        assert_eq!(ironwood_note.transfer_type, "incoming");
+        assert!(ironwood_note.nullifier.is_some());
+        assert!(ironwood_note.rho.is_some());
+        assert!(ironwood_note.rseed.is_some());
+        assert!(ironwood_note.cmx.is_some());
+        assert_eq!(ironwood_note.recipient, Some(fx.recipient_orchard_bytes));
+        assert!(ironwood_note.action_index.is_some());
+    }
+
+    #[test]
+    fn transaction_fee_reads_zip248_v7_explicit_fee_without_prevouts() {
+        let fx = v7_nu8_fixture();
+        // Empty PrevoutValues map: pre-v7 transactions with transparent inputs
+        // would return Ok(None), whereas ZIP 248 v7 carries an explicit fee
+        // delta (bundle type 5) and returns Ok(Some(fee)) directly.
+        let fee = crate::fee::transaction_fee(
+            &fx.tx_hex,
+            TESTNET_NU8_HEIGHT,
+            Network::TestNetwork,
+            &crate::fee::PrevoutValues::new(),
+        )
+        .expect("transaction_fee must parse a ZIP 248 v7 transaction");
+        assert_eq!(fee, Some(fx.expected_fee));
+    }
+
+    #[test]
+    fn outgoing_payees_recovers_zip248_v7_ironwood_recipient() {
+        let fx = v7_nu8_fixture();
+        let payees = crate::payee::outgoing_payees(
+            &fx.tx_hex,
+            &fx.sender_ufvk,
+            TESTNET_NU8_HEIGHT,
+            Network::TestNetwork,
+        )
+        .expect("outgoing_payees must parse a ZIP 248 v7 transaction");
+        assert_eq!(payees.len(), 1);
+        let expected_addr = zcash_keys::address::UnifiedAddress::from_receivers(
+            Some(
+                orchard::Address::from_raw_address_bytes(&fx.recipient_orchard_bytes)
+                    .expect("valid recipient"),
+            ),
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("valid UA")
+        .encode(&Network::TestNetwork);
+        assert_eq!(payees[0], expected_addr);
     }
 }

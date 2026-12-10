@@ -84,7 +84,7 @@ fn verifying_key() -> &'static VerifyingKey {
 }
 
 /// Same cache for the NU6.3 circuit generation.
-fn post_nu6_3_verifying_key() -> &'static VerifyingKey {
+pub(crate) fn post_nu6_3_verifying_key() -> &'static VerifyingKey {
     static VK: OnceLock<VerifyingKey> = OnceLock::new();
     VK.get_or_init(|| VerifyingKey::build(OrchardCircuitVersion::PostNu6_3))
 }
@@ -869,12 +869,14 @@ mod tests {
         let transparent = tx
             .transparent_bundle()
             .expect("mixed tx must carry a transparent bundle");
-        assert_eq!(transparent.vin.len(), 1, "exactly one transparent input");
+        assert_eq!(transparent.vin().len(), 1, "exactly one transparent input");
         // A finalized P2PKH `script_sig` (`<sig> <pubkey>`) is ~107 bytes; an empty
         // script serializes to a single CompactSize `0x00` byte. `> 1` therefore
         // confirms the SpendFinalizer assembled a real `script_sig`.
         assert!(
-            transparent.vin[0].script_sig().serialized_size() > 1,
+            zcash_primitives::transaction::components::transparent::script_serialized_size(
+                transparent.vin()[0].script_sig()
+            ) > 1,
             "transparent input must have a finalized (non-empty) script_sig"
         );
         assert!(
@@ -1604,9 +1606,11 @@ mod tests {
         let transparent = tx
             .transparent_bundle()
             .expect("mixed V6 tx must carry a transparent bundle");
-        assert_eq!(transparent.vin.len(), 1, "exactly one transparent input");
+        assert_eq!(transparent.vin().len(), 1, "exactly one transparent input");
         assert!(
-            transparent.vin[0].script_sig().serialized_size() > 1,
+            zcash_primitives::transaction::components::transparent::script_serialized_size(
+                transparent.vin()[0].script_sig()
+            ) > 1,
             "transparent input must have a finalized (non-empty) script_sig"
         );
     }

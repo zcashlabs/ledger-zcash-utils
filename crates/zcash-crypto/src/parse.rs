@@ -42,6 +42,7 @@ use zcash_address::unified::{
 use zcash_keys::address::Address as ZcashAddress;
 use zcash_primitives::transaction::components::orchard::bundle_version_for_branch;
 use zcash_protocol::consensus::{BranchId, Network, NetworkType};
+use zcash_protocol::value::Zatoshis;
 use zcash_script::script::Evaluable;
 use zcash_transparent::address::TransparentAddress;
 
@@ -319,7 +320,7 @@ fn parse_global(pczt: &Pczt) -> Result<ParsedGlobal, Error> {
 // ─── transparent ─────────────────────────────────────────────────────────────
 
 fn convert_transparent_input(
-    input: &zcash_transparent::pczt::Input,
+    input: &zcash_transparent::pczt::Input<Zatoshis>,
 ) -> Result<ParsedTransparentInput, String> {
     // The device signs exactly one key per transparent input, so the PCZT must
     // carry exactly one `bip32_derivation` entry.
@@ -338,7 +339,7 @@ fn convert_transparent_input(
 }
 
 fn convert_transparent_output(
-    output: &zcash_transparent::pczt::Output,
+    output: &zcash_transparent::pczt::Output<Zatoshis>,
     coin_type: u32,
 ) -> Result<ParsedTransparentOutput, String> {
     let script_pubkey = output.script_pubkey().to_bytes();
@@ -672,7 +673,7 @@ fn user_address_receivers(
                 typecode: 0x03,
                 receiver: b.to_vec(),
             },
-            UnifiedReceiver::Unknown { .. } => return Ok(None),
+            UnifiedReceiver::PqP2sh(_) | UnifiedReceiver::Unknown { .. } => return Ok(None),
         });
     }
     others.sort_by_key(|r| r.typecode);

@@ -1382,7 +1382,7 @@ fn add_transparent_input(
     builder: &mut Builder<AnyZcashNetwork, ()>,
     tin: &TransparentInput,
 ) -> Result<(), Error> {
-    use zcash_transparent::{address::Script, bundle::TxOut};
+    use zcash_transparent::bundle::TxOut;
 
     let pubkey = secp256k1::PublicKey::from_slice(&tin.pubkey)
         .map_err(|e| Error::Craft(format!("invalid transparent pubkey: {e}")))?;
@@ -1409,8 +1409,10 @@ fn add_transparent_input(
     prefixed.push(script_len as u8);
     prefixed.extend_from_slice(&tin.script_pubkey);
 
-    let script_pubkey = Script::read(prefixed.as_slice())
-        .map_err(|e| Error::Craft(format!("invalid scriptPubKey: {e}")))?;
+    let script_pubkey = zcash_primitives::transaction::components::transparent::read_script(
+        &mut prefixed.as_slice(),
+    )
+    .map_err(|e| Error::Craft(format!("invalid scriptPubKey: {e}")))?;
 
     let coin = TxOut::new(value, script_pubkey);
 
@@ -2913,7 +2915,6 @@ mod tests {
     /// host, CompactSize-prefixed before `Script::read`).
     #[test]
     fn p2pkh_script_pubkey_compactsize_roundtrip() {
-        use zcash_transparent::address::Script;
         let hash = [0xabu8; 20];
         let raw = make_p2pkh_script(hash);
         assert_eq!(raw.len(), 25, "standard P2PKH script is exactly 25 bytes");
@@ -2923,17 +2924,23 @@ mod tests {
         prefixed.push(raw.len() as u8);
         prefixed.extend_from_slice(&raw);
 
-        let script = Script::read(prefixed.as_slice())
-            .expect("Script::read must accept a CompactSize-prefixed P2PKH script");
+        let script = zcash_primitives::transaction::components::transparent::read_script(
+            &mut prefixed.as_slice(),
+        )
+        .expect("read_script must accept a CompactSize-prefixed P2PKH script");
 
         // Writing it back reproduces the CompactSize-prefixed encoding exactly.
         let mut written = Vec::new();
-        script.write(&mut written).unwrap();
+        zcash_primitives::transaction::components::transparent::write_script(&mut written, &script)
+            .unwrap();
         assert_eq!(
             written, prefixed,
             "Script must round-trip to its prefixed form"
         );
-        assert_eq!(script.serialized_size(), prefixed.len());
+        assert_eq!(
+            zcash_primitives::transaction::components::transparent::script_serialized_size(&script),
+            prefixed.len()
+        );
 
         let value = Zatoshis::from_u64(10_000).unwrap();
         let txout = zcash_transparent::bundle::TxOut::new(value, script);
@@ -2946,7 +2953,7 @@ mod tests {
     fn txid_internal_byte_order_roundtrip() {
         let txid_le: [u8; 32] = core::array::from_fn(|i| (i + 1) as u8);
         let outpoint = zcash_transparent::bundle::OutPoint::new(txid_le, 3);
-        let retrieved: &[u8; 32] = outpoint.txid().as_ref();
+        let retrieved: &[u8; 32] = outpoint.hash();
         assert_eq!(
             *retrieved, txid_le,
             "OutPoint stores txid in the byte order supplied to ::new (internal/LE)"
@@ -3249,14 +3256,19 @@ mod tests {
             pczt.clone()
                 .into_effects()
                 .expect("effects")
-                .digest(TxIdDigester)
+                .digest(TxIdDigester, &())
+                .expect("txid digest")
         );
         let n_inputs = pczt.transparent().inputs().len();
         let signer = Signer::new(pczt).expect("signer");
         let transparent = (0..n_inputs)
             .map(|i| signer.transparent_sighash(i).expect("transparent sighash"))
             .collect();
-        (txid, signer.shielded_sighash(), transparent)
+        (
+            txid,
+            signer.shielded_sighash().expect("shielded sighash"),
+            transparent,
+        )
     }
 
     /// Stamps `user_addresses` on `bare` and checks that the PCZT changed while its

@@ -27,9 +27,11 @@ pub type PrevoutValues = HashMap<(String, u32), u64>;
 
 /// Fee paid by `tx_hex`, in zatoshis.
 ///
-/// Returns `Ok(None)` when a transparent input's value was not supplied — the
-/// fee cannot be computed accurately without it, and a wrong figure is worse
-/// than none.
+/// For pre-v7 transactions, returns `Ok(None)` when a transparent input's value
+/// was not supplied — the fee cannot be computed accurately without it, and a
+/// wrong figure is worse than none. For ZIP 248 v7 transactions (NU8+), the fee
+/// is carried explicitly in the transaction's value-pool deltas (bundle type 5)
+/// and does not require `prevouts`.
 ///
 /// # Errors
 ///

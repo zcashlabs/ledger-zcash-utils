@@ -29,8 +29,10 @@ use zcash_crypto::{
     },
     network::{resolve_any_network, AnyZcashNetwork, RegtestActivationHeights},
 };
-use zcash_keys::{address::Address, keys::UnifiedFullViewingKey};
-use zcash_transparent::keys::AccountPubKey;
+use zcash_keys::{
+    address::Address,
+    keys::{transparent::AccountPubKey, UnifiedFullViewingKey},
+};
 
 use crate::client::chain_tip;
 use crate::witness::{
@@ -287,7 +289,7 @@ where
         u32,
     )> = if !has_orchard_spends {
         let derived = account_pubkey.as_ref().and_then(|tpk| {
-            use zcash_transparent::keys::{IncomingViewingKey, TransparentKeyScope};
+            use zcash_keys::keys::transparent::{IncomingViewingKey, TransparentKeyScope};
             let ivk = tpk.derive_internal_ivk().ok()?;
             // `default_address()` returns the first non-hardened index whose key
             // derivation succeeds, scanning up from 0. For secp256k1 this is
@@ -485,7 +487,7 @@ fn decode_destination(
         Address::Unified(ua) => {
             if let Some(oa) = ua.orchard() {
                 Ok((Destination::Orchard(*oa), Some(address.to_owned())))
-            } else if let Some(ta) = ua.transparent() {
+            } else if let Some(ta) = ua.transparent().and_then(|t| t.legacy()) {
                 Ok((Destination::Transparent(*ta), Some(address.to_owned())))
             } else {
                 Err(anyhow!(
@@ -706,7 +708,7 @@ where
         u32,
     )> = if !has_ironwood_spends {
         let derived = ufvk.p2pkh().and_then(|tpk| {
-            use zcash_transparent::keys::{IncomingViewingKey, TransparentKeyScope};
+            use zcash_keys::keys::transparent::{IncomingViewingKey, TransparentKeyScope};
             let ivk = tpk.derive_internal_ivk().ok()?;
             let (addr, index) = ivk.default_address();
             let pubkey = tpk
@@ -880,7 +882,7 @@ fn decode_ironwood_destination(
         Address::Unified(ua) => {
             if let Some(oa) = ua.orchard() {
                 Ok((IronwoodDestination::Ironwood(*oa), Some(address.to_owned())))
-            } else if let Some(ta) = ua.transparent() {
+            } else if let Some(ta) = ua.transparent().and_then(|t| t.legacy()) {
                 Ok((
                     IronwoodDestination::Transparent(*ta),
                     Some(address.to_owned()),
@@ -908,7 +910,7 @@ fn decode_transparent_inputs(
     account_pubkey: Option<&AccountPubKey>,
     dtos: &[TransparentInputDto],
 ) -> Result<Vec<TransparentInput>> {
-    use zcash_transparent::keys::{NonHardenedChildIndex, TransparentKeyScope};
+    use zcash_keys::keys::transparent::{NonHardenedChildIndex, TransparentKeyScope};
 
     dtos.iter()
         .map(|dto| {
@@ -1508,7 +1510,7 @@ mod tests {
     /// account key derives at `(scope, index)`, so it passes the step-5
     /// verification and reaches the builder.
     fn owned_transparent_input(apk: &AccountPubKey, value_zat: u64) -> TransparentInputDto {
-        use zcash_transparent::keys::{
+        use zcash_keys::keys::transparent::{
             IncomingViewingKey, NonHardenedChildIndex, TransparentKeyScope,
         };
 

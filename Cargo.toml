@@ -24,30 +24,31 @@ license = "Apache-2.0"
 
 # Zcash ecosystem
 #
-# The librustzcash crates below are pinned exactly to the first stable releases that carry the
-# NU7 mainnet activation height (3543405) and the ZIP 259 branch id. They depend on one another
-# with exact (`=`) requirements, so the whole set moves together.
+# The librustzcash crates below are pinned to the NU8 pre-release cohort
+# (`zcash_protocol 0.12.0-pre.0` / `zcash_primitives 0.32.0-pre.0` + ZIP 248 v7
+# `Transaction::read`). They depend on one another with exact (`=`) requirements,
+# so the whole set moves together.
 zcash_client_backend  = { version = "=0.25.0", default-features = false }
-zcash_keys            = { version = "=0.17.0", features = ["orchard", "sapling"] }
+zcash_keys            = { version = "=0.18.0-pre.0", features = ["orchard", "sapling"] }
 # Note: `transparent-inputs` is now a default feature of zcash-crypto.
-zcash_address         = "=0.14.0"
+zcash_address         = "=0.15.0-pre.0"
 zcash_note_encryption = "0.5.1"
-zcash_primitives      = { version = "=0.31.0", default-features = false }
+zcash_primitives      = { version = "=0.32.0-pre.0", default-features = false }
 # Transparent-pool address + script types; pulled by zcash_primitives internally
 # under the local alias `transparent`. We depend on it directly to avoid that alias.
-zcash_transparent     = "=0.11.0"
-zcash_protocol        = { version = "=0.11.0", features = ["local-consensus"] }
+zcash_transparent     = "=0.13.0-pre.0"
+zcash_protocol        = { version = "=0.12.0-pre.0", features = ["local-consensus"] }
 zip32                 = "0.3"
-orchard               = { version = "0.16", default-features = false }
-sapling-crypto        = { version = "0.9", default-features = false }
+orchard               = { version = "=0.17.0-pre.0", default-features = false }
+sapling-crypto        = { version = "=0.10.0-pre.0", default-features = false }
 # Field-element trait (`PrimeField::to_repr`) used to serialize the Orchard
 # spend-auth randomizer `alpha` back to bytes when parsing a PCZT. Pinned to the
 # same 0.14 line that `orchard` already depends on (no lockfile churn).
 ff                    = "0.14"
 # Transparent script (de)serialization: the `Evaluable::to_bytes` trait used to
-# read a PCZT input/output `script_pubkey` back to raw bytes. Pinned to the 0.6
-# line already pulled transitively by `zcash_transparent`.
-zcash_script          = "0.6"
+# read a PCZT input/output `script_pubkey` back to raw bytes. Pinned to the 0.7
+# pre-release line already pulled transitively by `zcash_transparent`.
+zcash_script          = "=0.7.0-pre.0"
 
 # Async / gRPC (only zcash-sync and its dependents need these)
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
@@ -131,21 +132,24 @@ inherits = "release"
 lto = false
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Temporary NU8 backport patch (BranchId::Nu8 = 0x42e13092, testnet 4,726,000,
-# mainnet TBD), pinned to an immutable `zcashlabs/librustzcash` revision.
-# Replace this section with published upstream NU8 crates once
-# `zcash_protocol` / `zcash_primitives` / `pczt` NU8 releases (including
-# ZIP 248 v7 `Transaction::read`) are published.
+# Temporary NU8 cohort patch off `zcash/librustzcash@e4fa7bc857`
+# (`0.12.0-pre.0` / `0.32.0-pre.0`, full ZIP 248 v7 `Transaction::read`,
+# `BranchId::Nu8 = 0x42e13092`) plus the 1-line Testnet NU8 activation height
+# (`4,726,000`, mainnet TBD) and unreleased workspace `pczt` /
+# `zcash_client_backend` matching the pre-release cohort, pinned to an immutable
+# `zcashlabs/librustzcash` revision (`nu8-0.32-pre-testnet-height`).
+# Replace this section with published upstream NU8 crates once `pczt`,
+# `zcash_client_backend`, and the stable NU8 stack (with Testnet height) ship.
 # ──────────────────────────────────────────────────────────────────────────────
 [patch.crates-io]
-equihash = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-f4jumble = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-pczt = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zcash_address = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zcash_client_backend = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zcash_encoding = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zcash_keys = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zcash_primitives = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zcash_protocol = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zcash_transparent = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
-zip321 = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "8792341489834a49c693ea8aa3593c284db88342" }
+equihash = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+f4jumble = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+pczt = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zcash_address = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zcash_client_backend = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zcash_encoding = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zcash_keys = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zcash_primitives = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zcash_protocol = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zcash_transparent = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
+zip321 = { git = "https://github.com/zcashlabs/librustzcash.git", rev = "6a702cc3075225fc5b6732263f51093d8c12eac0" }
